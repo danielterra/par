@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Par • Chat direto</title>
-  <link rel="stylesheet" href="style.css?v=files1">
-  <script src="app.js?v=usage1" defer></script>
-  <script src="usage.js?v=1" defer></script>
+  <link rel="stylesheet" href="style.css?v=expiry1">
+  <script src="app.js?v=expiry1" defer></script>
+  <script src="usage.js?v=expiry1" defer></script>
   <script src="files.js?v=1" defer></script>
 </head>
 <body>
@@ -18,7 +18,7 @@
           <div>
             <p class="eyebrow">Sala privada</p>
             <h1>Par <span aria-hidden="true">/</span> conversa</h1>
-            <div class="presence"><span id="dot" aria-hidden="true"></span><span id="status" role="status">Desconectado</span></div>
+            <div class="presence"><span id="dot" aria-hidden="true"></span><span id="status" role="status">Desconectado</span><span id="room-countdown" hidden></span></div>
           </div>
         </div>
         <div class="header-actions">
@@ -26,6 +26,7 @@
             <summary aria-label="Participantes"><span class="wide-label">Participantes</span><span class="compact-label" aria-hidden="true">Pessoas</span></summary>
             <div class="participants-panel">
               <ul id="people"></ul>
+              <div class="room-renewal"><p id="room-expiry-detail"></p><button id="renew-room" class="secondary" type="button" hidden>Renovar por 7 dias</button></div>
               <p id="turn-status" hidden></p>
               <details id="usage-panel">
                 <summary>Uso de TURN</summary>
@@ -67,6 +68,7 @@
       </section>
       <p id="notice" role="status" hidden></p>
       <div class="call" data-view="stage" hidden>
+        <div id="connection-banner" class="connection-banner" role="status" aria-live="polite"></div>
         <section id="call-stage" class="media" aria-label="Câmeras e telas">
           <div class="media-stage">
             <div id="videos"></div>

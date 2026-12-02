@@ -18,7 +18,7 @@ Use a seta ao lado de **Microfone** ou **Câmera** para escolher o dispositivo. 
 
 O Par tenta restabelecer a conexão quando ela cai ou quando uma transmissão ativa deixa de chegar. A câmera e a tela voltam se o navegador ainda estiver capturando essas fontes.
 
-A sala fica disponível por até 12 horas. Convites da versão anterior devem ser gerados novamente. O D1 guarda a presença e as mensagens técnicas de sinalização. As mensagens de conversa e a mídia passam pelo WebRTC e o histórico fica na página até sair.
+Cada sala fica disponível por sete dias e pode ser renovada por mais sete dias pelo participante que a criou. O cabeçalho exibe o tempo restante. Convites da versão anterior devem ser gerados novamente. O D1 guarda a presença e as mensagens técnicas de sinalização. As mensagens de conversa e a mídia passam pelo WebRTC e o histórico fica na página até sair.
 
 O Par tenta uma conexão direta e pode usar Cloudflare Realtime TURN como reserva. Quando o WebRTC escolhe o retransmissor, o indicador mostra **via TURN**. A função `/par/turn` emite credenciais temporárias com um limite por IP no firewall.
 

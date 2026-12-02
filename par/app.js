@@ -89,6 +89,68 @@ async function roomRequest(current, action, details = {}, keepalive = false) {
   return data;
 }
 
+function renderRoomExpiry(current) {
+  if (!current?.expires) return;
+  const remaining = Math.max(0, current.expires - Date.now());
+  const days = Math.floor(remaining / 86400000);
+  const hours = Math.floor(remaining % 86400000 / 3600000);
+  const minutes = Math.floor(remaining % 3600000 / 60000);
+  const label = days ? days + (days === 1 ? ' dia e ' : ' dias e ') + hours + ' h' :
+    hours ? hours + ' h ' + minutes + ' min' : minutes + ' min';
+  $('room-countdown').hidden = false;
+  $('room-countdown').textContent = '· Expira em ' + label;
+  $('room-expiry-detail').textContent = 'Esta sala expira em ' + label + '.';
+  $('renew-room').hidden = !current.host;
+}
+
+function renderConnection(connected) {
+  const banner = $('connection-banner');
+  const waiting = [...links.values()].filter(link => !isOpen(link));
+  let state;
+  let message;
+  if (session?.offline) {
+    state = 'offline';
+    message = 'Sinalização indisponível. Tentando reconectar…';
+  } else if (waiting.some(link => link.reconnecting)) {
+    state = 'reconnecting';
+    message = 'Reconectando ' + waiting.length + (waiting.length === 1 ? ' participante…' : ' participantes…');
+  } else if (waiting.length) {
+    state = 'connecting';
+    message = connected.length
+      ? connected.length + ' de ' + links.size + ' participantes conectados · Conectando…'
+      : 'Conectando com ' + waiting.length + (waiting.length === 1 ? ' participante…' : ' participantes…');
+  } else if (connected.length) {
+    state = 'connected';
+    message = 'Conectado com ' + connected.length + (connected.length === 1 ? ' participante' : ' participantes');
+  } else {
+    state = 'waiting';
+    message = 'Sala pronta · Aguardando alguém entrar pelo convite';
+  }
+  banner.dataset.state = state;
+  banner.textContent = message;
+}
+
+async function renewRoom() {
+  if (!session?.host || session.renewing) return;
+  const current = session;
+  current.renewing = true;
+  $('renew-room').disabled = true;
+  $('renew-room').textContent = 'Renovando…';
+  try {
+    const result = await roomRequest(current, 'renew');
+    if (current !== session) return;
+    current.expires = result.expires;
+    renderRoomExpiry(current);
+    notice('Sala renovada por mais 7 dias.');
+  } catch (error) {
+    if (current === session) notice(error.message);
+  } finally {
+    current.renewing = false;
+    $('renew-room').disabled = false;
+    $('renew-room').textContent = 'Renovar por 7 dias';
+  }
+}
+
 function notice(message = '') {
   $('notice').textContent = message;
   $('notice').hidden = !message;
@@ -104,6 +166,8 @@ function render() {
     : session ? ([...links.values()].some(link => link.reconnecting) ? 'Reconectando…'
       : links.size ? 'Conectando aos participantes…' : 'Aguardando participantes') : 'Desconectado';
   $('dot').classList.toggle('online', connected.length > 0);
+  renderConnection(connected);
+  if (session) renderRoomExpiry(session);
   const turnReady = session?.iceExpiry > Date.now();
   $('turn-status').hidden = !session?.turnConfigured;
   $('turn-status').textContent = turnReady ? 'TURN disponível' : 'TURN indisponível nesta sessão';
@@ -113,6 +177,7 @@ function render() {
   call.hidden = !session;
   $('share').hidden = !session;
   $('participants').hidden = !session;
+  $('room-countdown').hidden = !session;
   renderParticipants();
   $('send').disabled = !connected.length;
   $('attach').disabled = !connected.length;
@@ -1009,6 +1074,10 @@ async function syncRoom(current) {
     await sampleUsage(current);
     const usage = usageReport(current);
     const result = await roomRequest(current, 'sync', { cursor: current.cursor, outbox, usage });
+    if (current === session && result.expires !== current.expires) {
+      current.expires = result.expires;
+      renderRoomExpiry(current);
+    }
     if (result.usage && current === session) {
       current.usageReported = performance.now();
       renderUsage(current, result.usage, result.peers);
@@ -1036,6 +1105,7 @@ async function syncRoom(current) {
     }
     current.offline = true;
     notice('A sinalização está temporariamente indisponível. Tentando reconectar…');
+    render();
     delay = 5000;
   } finally {
     current.syncing = false;
@@ -1048,6 +1118,8 @@ function leave(resetAddress = false) {
   const current = session;
   session = undefined;
   clearTimeout(current.timer);
+  clearInterval(current.expiryTimer);
+  $('room-countdown').hidden = true;
   void roomRequest(current, 'leave', { usage: usageReport(current, true) }, true).catch(() => {});
   for (const id of links.keys()) dropPeer(id);
   mic?.getTracks().forEach(track => track.stop());
@@ -1087,8 +1159,11 @@ $('entry').onsubmit = async event => {
   notice(joining ? 'Entrando na sala…' : 'Criando a sala…');
   render();
   try {
-    await roomRequest(current, joining ? 'join' : 'create', { name });
+    const room = await roomRequest(current, joining ? 'join' : 'create', { name });
+    current.expires = room.expires;
+    current.host = !joining;
     session = current;
+    current.expiryTimer = setInterval(() => { if (session === current) renderRoomExpiry(current); }, 30000);
     $('usage-summary').textContent = 'Aguardando medição…';
     $('usage-people').replaceChildren();
     savePreference(profileNameKey, current.name);
@@ -1109,6 +1184,8 @@ $('entry').onsubmit = async event => {
 
 $('reset').onclick = () => leave(true);
 addEventListener('pagehide', () => leave());
+
+$('renew-room').onclick = renewRoom;
 
 $('share').onclick = async () => {
   if (!session) return;

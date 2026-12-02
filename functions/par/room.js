@@ -1,4 +1,4 @@
-const roomLife = 12 * 60 * 60 * 1000;
+const roomLife = 7 * 24 * 60 * 60 * 1000;
 const peerLife = 3 * 60 * 1000;
 const roomLimit = 8;
 const roomPattern = /^[A-Za-z0-9_-]{16}$/;
@@ -101,14 +101,23 @@ async function enter(db, body, now) {
        AND (SELECT count(*) FROM peers WHERE room = ?) < ?`,
     room, id, token, name, now, ...roomArgs, room, roomLimit),
     q(`SELECT EXISTS (SELECT 1 FROM rooms WHERE id = ? AND expires > ? ${allowed}) AS active,
-       EXISTS (SELECT 1 FROM peers WHERE room = ? AND id = ? AND token = ?) AS joined`,
-    ...roomArgs, room, id, token),
+       EXISTS (SELECT 1 FROM peers WHERE room = ? AND id = ? AND token = ?) AS joined,
+       (SELECT expires FROM rooms WHERE id = ?) AS expires`,
+    ...roomArgs, room, id, token, room),
   );
   const result = await db.batch(statements);
-  const { active, joined } = result.at(-1).results[0];
+  const { active, joined, expires } = result.at(-1).results[0];
   if (!active) return json({ error: 'Este convite expirou ou a sala não existe.' }, 404);
   if (!joined) return json({ error: 'A sala já tem oito participantes.' }, 409);
-  return json({ room });
+  return json({ room, expires });
+}
+
+async function renew(db, body, now) {
+  const row = await db.prepare(`UPDATE rooms SET expires = ?
+    WHERE id = ? AND owner = ? AND expires > ? RETURNING expires`)
+    .bind(now + roomLife, body.room, body.token, now).first();
+  if (!row) return json({ error: 'Somente quem criou a sala pode renová-la. A sala também pode ter expirado.' }, 403);
+  return json({ expires: row.expires });
 }
 
 async function sync(db, body, now) {
@@ -122,7 +131,9 @@ async function sync(db, body, now) {
   const gate = `EXISTS (SELECT 1 FROM peers WHERE ${auth}) AND ${active}`;
   const gateArgs = [...authArgs, room, now];
   const result = await db.batch([
-    q(`SELECT 1 FROM peers WHERE ${auth} AND ${active}`, ...gateArgs),
+    q(`SELECT rooms.expires FROM rooms JOIN peers ON peers.room = rooms.id
+       WHERE rooms.id = ? AND rooms.expires > ? AND peers.id = ? AND peers.token = ? AND peers.seen > ?`,
+    room, now, id, token, now - peerLife),
     q(`UPDATE peers SET seen = ? WHERE ${auth} AND seen < ? AND ${active}`, now, ...authArgs, now - 30000, room, now),
     q(`DELETE FROM signals WHERE room = ? AND target = ? AND seq <= ? AND ${gate}`, room, id, cursor, ...gateArgs),
     ...outbox.map(signal => q(`INSERT OR IGNORE INTO signals (id, room, sender, target, description)
@@ -137,7 +148,7 @@ async function sync(db, body, now) {
   ]);
   if (!result[0].results.length) return json({ error: 'Sua sessão expirou. Abra o convite para entrar novamente.' }, 410);
   const usage = body.usage ? await recordUsage(db, body, now) : null;
-  return json({ peers: result.at(-2).results, signals: result.at(-1).results, usage });
+  return json({ peers: result.at(-2).results, signals: result.at(-1).results, usage, expires: result[0].results[0].expires });
 }
 
 export async function onRequest({ request, env }) {
@@ -157,6 +168,7 @@ export async function onRequest({ request, env }) {
   try {
     if (body.action === 'create' || body.action === 'join') return await enter(db, body, now);
     if (body.action === 'sync') return await sync(db, body, now);
+    if (body.action === 'renew') return await renew(db, body, now);
     if (body.action === 'leave') {
       if (body.usage) await recordUsage(db, body, now);
       await db.prepare('DELETE FROM peers WHERE room = ? AND id = ? AND token = ?').bind(body.room, body.id, body.token).run();

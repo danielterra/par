@@ -45,6 +45,43 @@ h1 span { color: var(--accent); }
 .presence { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--meta-size); }
 #dot { width: 8px; height: 8px; flex: 0 0 8px; background: var(--muted); }
 #dot.online { background: var(--success); }
+#room-countdown { color: var(--primary); font-weight: 600; }
+.room-renewal { display: grid; gap: 8px; margin-top: 10px; }
+#room-expiry-detail { color: var(--muted); font-size: var(--meta-size); }
+#renew-room { justify-self: start; }
+#connection-banner {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 14px clamp(16px, 4vw, 32px);
+  background: var(--surface-control);
+  border-bottom: 1px solid var(--guide);
+  color: var(--primary);
+  font-weight: 600;
+  font-size: clamp(1rem, 2vw, 1.15rem);
+}
+#connection-banner[data-state="waiting"],
+#connection-banner[data-state="connecting"],
+#connection-banner[data-state="reconnecting"],
+#connection-banner[data-state="offline"] { border-inline-start: 5px solid var(--warning); }
+#connection-banner[data-state="connected"] { border-inline-start: 5px solid var(--success); }
+#connection-banner::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#connection-banner[data-state="connecting"]::before,
+#connection-banner[data-state="reconnecting"]::before,
+#connection-banner[data-state="offline"]::before { animation: connection-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes connection-pulse { to { opacity: .25; transform: scale(.75); } }
+@media (prefers-reduced-motion: reduce) {
+  #connection-banner::before { animation: none !important; }
+}
 main { display: flex; flex-direction: column; min-width: 0; min-height: 100dvh; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px clamp(16px, 4vw, 44px); border-bottom: 1px solid var(--border); }
 h1, h2, p { margin: 0; }
@@ -96,7 +133,7 @@ button.peer-mute { display: grid; place-items: center; flex: 0 0 auto; width: 32
 #people .connected span { color: color-mix(in srgb, var(--success) 70%, var(--primary)); }
 #turn-status { color: var(--muted); font-size: .8rem; }
 #notice { color: var(--warning); padding: 12px clamp(16px, 4vw, 44px); overflow-wrap: anywhere; }
-.call { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 310px); flex: 1; min-height: 0; }
+.call { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 310px); grid-template-rows: auto minmax(0, 1fr) auto; flex: 1; min-height: 0; }
 .chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px; background: var(--surface); border-left: 1px solid var(--border); }
 .chat h2 { font-size: var(--meta-size); text-transform: uppercase; color: var(--muted); }
 .media { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -270,9 +307,10 @@ main > :not(.call) { flex-shrink: 0; }
     height: min(100dvh, var(--call-height, 100dvh));
     min-height: 0;
   }
+  #connection-banner { min-height: 52px; padding: 10px 14px; font-size: 1rem; }
   .call {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
   }
   .call[data-view="stage"] .chat, .call[data-view="chat"] .media { display: none; }
   .mobile-views {
